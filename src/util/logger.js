@@ -1,6 +1,4 @@
-// logger.js
-// Using Vite's environment variables (import.meta.env)
-const isDev = import.meta.env.DEV;
+const isDev = import.meta.env?.DEV ?? false;
 
 const logger = {
   debug: (...args) => {

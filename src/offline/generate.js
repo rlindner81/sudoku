@@ -1,31 +1,39 @@
-/* eslint-disable no-console */
-import { writeFileSync } from "fs";
+import { writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 
-import Counter from "./../util/Counter.js";
-import { default as Sudoku, isValidSize } from "./../util/Sudoku.js";
-import PRNG from "./../util/PRNG.js";
-import { argValue } from "./../util/helper.js";
+import Counter from "../util/Counter.js";
+import Sudoku, { isValidSize } from "../util/Sudoku.js";
+import PRNG from "../util/PRNG.js";
+
+const { values } = parseArgs({
+  options: {
+    size: { type: "string" },
+    count: { type: "string" },
+    attempts: { type: "string" },
+    filename: { type: "string" },
+  },
+});
 
 const successCounter = new Counter("success");
 
-const size = parseInt(argValue("--size")) || 10;
-const count = parseInt(argValue("--count")) || 20;
-const attempts = parseInt(argValue("--attempts")) || 5000;
-const filename = argValue("--filename") || `newGrids${size}.json`;
+const size = Number.parseInt(values.size, 10) || 10;
+const count = Number.parseInt(values.count, 10) || 20;
+const attempts = Number.parseInt(values.attempts, 10) || 5000;
+const filename = values.filename || `newGrids${size}.json`;
 
 const prng = new PRNG("42");
 const sudoku = new Sudoku(size, prng);
 
 function generateGrids() {
-  let boardPacks = {};
+  const boardPacks = {};
   if (!isValidSize(size)) {
     return;
   }
   console.log("solver", sudoku.toString());
 
-  let solutions = [];
-  for (let i = 0; i < count; ) {
-    let grid = sudoku.generateHintGrid(attempts);
+  const solutions = [];
+  for (let i = 0; i < count;) {
+    const grid = sudoku.generateHintGrid(attempts);
     if (grid !== null) {
       successCounter.log();
       i++;

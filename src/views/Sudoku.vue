@@ -1,235 +1,232 @@
+<script setup>
+import { onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
+import Board from "../components/Board.vue";
+
+import gridspack from "../data/gridspack.json";
+import difficulties from "../data/difficulties.json";
+// https://unicode-table.com/en/blocks/miscellaneous-symbols-and-pictographs/
+// https://emojipedia.org/nature/
+import symbolspack from "../data/symbolspack.json";
+
+const DEFAULT_SIZE = 9;
+const DEFAULT_DIFFICULTY = "hard";
+const DEFAULT_SYMBOLS = "alphanum";
+const SEED_RE = /^\d{8}$/;
+
+const sizes = Object.keys(gridspack).map((s) => Number.parseInt(s, 10));
+const difficultyKeys = Object.keys(difficulties);
+const symbolsKeys = Object.keys(symbolspack);
+
+function randomSeed() {
+  return Math.random().toString().slice(2, 10);
+}
+
+function readQueryFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const rawSize = Number.parseInt(params.get("size"), 10);
+  const rawDifficulty = params.get("difficulty");
+  const rawSymbols = params.get("symbols");
+  const rawSeed = params.get("seed");
+
+  const resolved = {
+    size: sizes.includes(rawSize) ? rawSize : DEFAULT_SIZE,
+    difficulty: difficultyKeys.includes(rawDifficulty) ? rawDifficulty : DEFAULT_DIFFICULTY,
+    symbols: symbolsKeys.includes(rawSymbols) ? rawSymbols : DEFAULT_SYMBOLS,
+    seed: rawSeed && SEED_RE.test(rawSeed) ? rawSeed : randomSeed(),
+  };
+
+  const changed =
+    params.get("size") !== String(resolved.size) ||
+    params.get("difficulty") !== resolved.difficulty ||
+    params.get("symbols") !== resolved.symbols ||
+    params.get("seed") !== resolved.seed;
+
+  return { resolved, changed };
+}
+
+function buildSearchString(state) {
+  const params = new URLSearchParams({
+    size: String(state.size),
+    difficulty: state.difficulty,
+    symbols: state.symbols,
+    seed: state.seed,
+  });
+  return `?${params.toString()}`;
+}
+
+const initial = readQueryFromUrl();
+const size = ref(initial.resolved.size);
+const difficulty = ref(initial.resolved.difficulty);
+const symbols = ref(initial.resolved.symbols);
+const seed = ref(initial.resolved.seed);
+
+const boardRef = useTemplateRef("board");
+
+if (initial.changed) {
+  window.history.replaceState(null, "", buildSearchString(initial.resolved));
+}
+
+function syncUrl(method = "pushState") {
+  const search = buildSearchString({
+    size: size.value,
+    difficulty: difficulty.value,
+    symbols: symbols.value,
+    seed: seed.value,
+  });
+  if (window.location.search !== search) {
+    window.history[method](null, "", search);
+  }
+}
+
+watch([size, difficulty, symbols], () => {
+  syncUrl("pushState");
+});
+
+function onPopState() {
+  const { resolved } = readQueryFromUrl();
+  size.value = resolved.size;
+  difficulty.value = resolved.difficulty;
+  symbols.value = resolved.symbols;
+  seed.value = resolved.seed;
+}
+
+onMounted(() => {
+  window.addEventListener("popstate", onPopState);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("popstate", onPopState);
+});
+
+function onClickNew() {
+  seed.value = randomSeed();
+  syncUrl("pushState");
+}
+
+function onClickPrint() {
+  window.print();
+}
+</script>
+
 <template>
   <div class="sudoku">
     <header>
-      <nav class="navbar navbar-dark bg-dark">
-        <div class="container d-print-none">
+      <nav class="navbar no-print">
+        <div class="container">
           <span class="navbar-brand">{{ difficulty }} Sudoku {{ seed }}</span>
         </div>
       </nav>
-      <!-- <button @click="$refs.board.debug()">Debug</button> -->
     </header>
 
-    <main role="main" class="container">
-      <div class="row d-none d-print-block py-4">
-        <div class="col">
-          <h1>{{ difficulty }} Sudoku {{ seed }}</h1>
-        </div>
+    <main class="container">
+      <div class="print-only print-header">
+        <h1>{{ difficulty }} Sudoku {{ seed }}</h1>
       </div>
 
-      <div class="pb-2 pt-3 d-print-none">
-        <div class="row">
-          <div class="col">
-            <button type="button" class="btn btn-primary w-100 text-white" @click="onClickNew()">New</button>
-          </div>
-          <div class="col">
-            <select v-model="size" class="btn btn-primary w-100 text-white">
-              <option v-for="(s, i) in sizes" :key="i" :value="s">Size {{ s }}</option>
-            </select>
-          </div>
-          <div class="col">
-            <select v-model="difficulty" class="btn btn-primary w-100 text-white">
-              <option v-for="(d, i) in difficultyKeys" :key="i" :value="d">
-                {{ d }}
-              </option>
-            </select>
-          </div>
-          <div class="col">
-            <select v-model="symbols" class="btn btn-primary w-100 text-white">
-              <option v-for="(s, i) in symbolsKeys" :key="i" :value="s">
-                {{ s }}
-              </option>
-            </select>
-          </div>
-          <div class="col">
-            <button type="button" class="btn btn-primary w-100 text-white" @click="$refs.board.solve()">Solve</button>
-          </div>
-          <div class="col">
-            <button type="button" class="btn btn-primary w-100 text-white" @click="$refs.board.reset()">Reset</button>
-          </div>
-          <div class="col">
-            <button
-              type="button"
-              class="btn btn-primary w-100 text-white"
-              onclick="
-                window.print();
-                return false;
-              "
-            >
-              Print
-            </button>
-          </div>
-        </div>
+      <div class="controls no-print">
+        <button type="button" class="btn" @click="onClickNew">New</button>
+
+        <select v-model="size" name="size" class="btn" aria-label="Board size">
+          <option v-for="s in sizes" :key="s" :value="s">Size {{ s }}</option>
+        </select>
+
+        <select v-model="difficulty" name="difficulty" class="btn" aria-label="Difficulty">
+          <option v-for="d in difficultyKeys" :key="d" :value="d">{{ d }}</option>
+        </select>
+
+        <select v-model="symbols" name="symbols" class="btn" aria-label="Symbols">
+          <option v-for="s in symbolsKeys" :key="s" :value="s">{{ s }}</option>
+        </select>
+
+        <button type="button" class="btn" @click="boardRef?.solve()">Solve</button>
+        <button type="button" class="btn" @click="boardRef?.reset()">Reset</button>
+        <button type="button" class="btn" @click="onClickPrint">Print</button>
       </div>
 
-      <div class="row py-2">
-        <div class="col">
-          <div class="square-outer">
-            <div class="square-inner">
-              <Board
-                ref="board"
-                class="board"
-                :size="size"
-                :seed="seed"
-                :grids="gridspack[size]"
-                :difficulty-quotient="difficulties[difficulty]"
-                :symbols="symbolspack[symbols]"
-              />
-            </div>
-          </div>
-        </div>
+      <div class="board-wrapper">
+        <Board
+          ref="board"
+          class="board"
+          :size="size"
+          :seed="seed"
+          :grids="gridspack[size]"
+          :difficulty-quotient="difficulties[difficulty]"
+          :symbols="symbolspack[symbols]"
+        />
       </div>
     </main>
   </div>
 </template>
 
-<script>
-import Board from "@/components/Board.vue";
-import { isNull, fallback } from "@/util/helper.js";
+<style scoped>
+.navbar {
+  background-color: var(--color-dark);
+  padding-block: 0.75rem;
+}
 
-import gridspack from "@/data/gridspack.json";
-import difficulties from "@/data/difficulties.json";
-// https://unicode-table.com/en/blocks/miscellaneous-symbols-and-pictographs/
-// https://emojipedia.org/nature/
-import symbolspack from "@/data/symbolspack.json";
+.navbar-brand {
+  color: var(--color-white);
+  font-size: 1.25rem;
+  text-transform: capitalize;
+}
 
-const DEFAULT_SIZE = 9;
-const DEFAULT_DIFFICULTY = "hard";
-const DEFAULT_SYMBOLS = "alphanum";
+.print-header {
+  padding-block: 1.5rem;
 
-const SEED_RE = /^\d{8}$/;
-
-const queryChanged = (query, newQuery) => {
-  return !["size", "difficulty", "symbols", "seed"].reduce(
-    (result, field) => result && query[field] && newQuery[field] && query[field] == newQuery[field], // NOTE: this double equals is on purpose, because size is an int that gets compared to a string
-    true,
-  );
-};
-
-export default {
-  name: "Sudoku",
-  components: {
-    Board,
-  },
-  data() {
-    return {
-      gridspack,
-      difficulties,
-      symbolspack,
-      size: null,
-      difficulty: null,
-      symbols: null,
-      seed: null,
-    };
-  },
-  computed: {
-    sizes() {
-      return Object.keys(gridspack).map((size) => parseInt(size));
-    },
-    difficultyKeys() {
-      return Object.keys(difficulties);
-    },
-    symbolsKeys() {
-      return Object.keys(symbolspack);
-    },
-  },
-  watch: {
-    size: function (newVal) {
-      this.updateQuery({ size: newVal });
-    },
-    difficulty: function (newVal) {
-      this.updateQuery({ difficulty: newVal });
-    },
-    symbols: function (newVal) {
-      this.updateQuery({ symbols: newVal });
-    },
-  },
-  created() {
-    let query = Object.assign({}, this.$route.query);
-
-    let size = parseInt(query.size);
-    query.size = !isNaN(size) && this.sizes.indexOf(size) !== -1 ? size : DEFAULT_SIZE;
-    this.size = query.size;
-
-    let difficulty = query.difficulty;
-    query.difficulty =
-      !isNull(difficulty) && this.difficultyKeys.indexOf(difficulty) !== -1 ? difficulty : DEFAULT_DIFFICULTY;
-    this.difficulty = query.difficulty;
-
-    let symbols = query.symbols;
-    query.symbols = !isNull(symbols) && this.symbolsKeys.indexOf(symbols) !== -1 ? symbols : DEFAULT_SYMBOLS;
-    this.symbols = query.symbols;
-
-    let seed = query.seed;
-    query.seed = !isNull(seed) && seed.match(SEED_RE) ? seed : this.randomSeed();
-    this.seed = query.seed;
-
-    if (queryChanged(this.$route.query, query)) {
-      this.$router.replace({ query });
-    }
-  },
-  methods: {
-    updateQuery(options) {
-      options = fallback(options, {});
-      const query = {
-        size: fallback(options.size, this.size),
-        difficulty: fallback(options.difficulty, this.difficulty),
-        symbols: fallback(options.symbols, this.symbols),
-        seed: fallback(options.seed, this.seed),
-      };
-      if (queryChanged(this.$route.query, query)) {
-        this.$router.push({ query });
-      }
-    },
-    onClickNew() {
-      this.seed = this.randomSeed();
-      this.updateQuery();
-    },
-    randomSeed() {
-      return Math.random().toString().substring(2, 10);
-    },
-  },
-};
-</script>
-
-<style lang="scss">
-@media print {
-  body,
-  .container {
-    min-width: 0 !important;
-    max-width: none !important;
-    padding-left: 2rem;
-    padding-right: 2rem;
-  }
-  .col {
-    padding-left: 0 !important;
-    padding-right: 0 !important;
+  h1 {
+    margin: 0;
+    text-transform: capitalize;
   }
 }
 
-.sudoku {
-  nav span,
-  h1,
-  select {
-    text-transform: capitalize;
+.controls {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.75rem;
+  padding-top: 1rem;
+  padding-bottom: 0.5rem;
+
+  @media (max-width: 720px) {
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  }
+}
+
+.btn {
+  display: inline-block;
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  font: inherit;
+  color: var(--color-white);
+  text-align: center;
+  text-transform: capitalize;
+  background-color: var(--color-primary);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0));
+  border: 1px solid var(--color-primary);
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease-in-out,
+    border-color 0.15s ease-in-out;
+
+  &:hover {
+    background-color: var(--color-primary-hover);
+    border-color: var(--color-primary-hover);
   }
 
-  .square-outer {
+  &:active {
+    background-color: var(--color-primary-active);
+    border-color: var(--color-primary-active);
+  }
+}
+
+.board-wrapper {
+  width: 100%;
+  aspect-ratio: 1;
+  padding-block: 0.5rem;
+
+  .board {
     width: 100%;
-    padding-top: 100%;
-    position: relative;
-
-    .square-inner {
-      position: absolute;
-      top: 0;
-      left: 0;
-      bottom: 0;
-      right: 0;
-
-      .board {
-        width: 100%;
-        height: 100%;
-      }
-    }
+    height: 100%;
   }
 }
 </style>
